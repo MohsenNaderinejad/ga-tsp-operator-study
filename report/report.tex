@@ -1,0 +1,265 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\captionsetup{font=small,labelfont=bf,justification=justified,singlelinecheck=false}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\graphicspath{{../figures/}}
+\newcommand{\Lstar}{L^{*}}
+
+\title{\textbf{Operator Choice in a Genetic Algorithm for a 35-City Traveling Salesperson Problem}\\[0.4em]
+\large An Experimental Study against the Exact Optimum}
+\author{Mohsen Naderinejad\\University of Tehran}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+A genetic algorithm (GA) for the Traveling Salesperson Problem (TSP) is built from four exchangeable parts: selection, crossover, mutation and replacement. This project measures how much each choice, and each of the four main parameters, changes the tour the GA finds on a 35-city instance. Twenty-four operator combinations were run with five seeds each, and the best combination was then run with three or four values of population size, generations, crossover rate and mutation rate. To judge the tours on an absolute scale, the same instance was solved exactly as an integer program, giving an optimal length of 236.58. The operator choice changed the final length strongly (Kruskal-Wallis, $p < 10^{-11}$): combinations with order crossover and inversion mutation reached 252.52 to 257.73 on average, while the worst combination averaged 382.91. The three best combinations, however, could not be told apart over five seeds ($p = 0.99$). The best tour found was 237.42, 0.36\% above the optimum, but the mean over seeds was 6.7\% above it at the base settings and 2.0\% above it with a population of 200. Overall, the results suggest that operators which keep tour edges, together with enough selection pressure, matter more than the exact selection method, and that a larger population buys more quality per second than more generations.
+\end{abstract}
+
+\section{Introduction}
+
+The TSP asks for the shortest closed tour that visits every city once. The number of distinct tours grows as $(n-1)!/2$, so for 35 cities there are about $1.5 \times 10^{38}$ of them, and exhaustive search is out of reach. Metaheuristics such as GAs trade the guarantee of optimality for a good tour in short time. A GA, however, is not one algorithm but a family: each of its four operators can be chosen from several methods, and each choice interacts with the others and with the parameters. Which of these choices actually matters is an empirical question for a given problem.
+
+This project started as the first assignment of the Bio-Inspired Computing course at the University of Tehran (Fall 2026), which asked for a modular GA, a comparison of operator combinations and a parameter study on a given 35-city instance. Two parts were added afterwards: a statistical test of the operator ranking, and the exact optimum of the instance as a reference.
+
+The objectives were to:
+(1)~compare combinations of selection, crossover, mutation and replacement by the length of the tour they find;
+(2)~quantify how population size, number of generations, crossover rate and mutation rate change tour length and run time; and
+(3)~state the quality of the GA's tours as a gap to the exact optimum.
+
+\section{Problem and Data}
+
+The instance has 35 cities, taken from the TSPLIB instance gr229 \cite{reinelt}. In TSPLIB its coordinates are geographic (latitude and longitude in degrees and minutes). In this project they were reduced to planar points $(x_i, y_i)$, and the distance between two cities was taken as Euclidean:
+\begin{equation}
+d(i,j) = \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2}.
+\end{equation}
+Tour lengths are, therefore, in coordinate units and are not comparable with the published TSPLIB optimum for gr229.
+
+A tour is a permutation $\pi$ of the city indices $1, \dots, 35$, and its length is
+\begin{equation}
+L(\pi) = \sum_{k=1}^{35} d\bigl(\pi_k, \pi_{k+1}\bigr), \qquad \pi_{36} = \pi_1,
+\end{equation}
+which includes the edge back to the first city. All $35 \times 35$ distances were computed once and stored in a matrix.
+
+\section{Method}
+
+\subsection{Genetic Algorithm}
+
+Each individual is a permutation of the 35 cities. The GA maximizes fitness, while the TSP minimizes length, so fitness was defined as
+\begin{equation}
+f(\pi) = \frac{1}{1 + L(\pi)},
+\end{equation}
+which gives higher fitness to shorter tours. The initial population consists of random permutations. In each generation, the GA selects $N$ parents, pairs them, applies crossover to each pair with probability $p_c$ (otherwise the children copy their parents), applies mutation to each child with probability $p_m$, and forms the next population by replacement. The best tour seen so far is recorded every generation.
+
+\textbf{Selection.} Three methods were implemented. \emph{Tournament selection} picks three individuals at random and keeps the fittest. \emph{Roulette wheel selection} picks individuals with probability proportional to fitness. \emph{Rank-based selection} applies the roulette wheel to ranks instead of fitness values. It was added because the fitness values of different tours lie close together (a tour of length 250 has fitness 0.0040, one of length 280 has 0.0036), which makes the plain roulette wheel almost uniform.
+
+\textbf{Crossover.} \emph{Order crossover} (OX) \cite{davis} copies a random slice of one parent and fills the remaining positions with the missing cities in the order they appear in the other parent. It keeps relative order and, hence, many of the parents' edges. \emph{Cycle crossover} (CX) \cite{oliver} keeps each city at the position it holds in one of the two parents. It keeps absolute positions, which do not determine the length of a tour.
+
+\textbf{Mutation.} \emph{Inversion} reverses a random segment, which changes two edges of the tour. \emph{Insert} moves one city to another position, which changes three edges. Both were chosen because they change few edges, so one mutation does not destroy a good tour.
+
+\textbf{Replacement.} \emph{Generational replacement with elitism} replaces the population with the children and keeps the two best parents. \emph{Steady-state replacement} keeps the best 80\% of the population and fills the remaining 20\% ($p_{\text{rep}} = 0.2$) with the best children.
+
+\subsection{Exact Reference}
+
+To know how far the GA's tours are from the best possible tour, the same instance was solved exactly with the integer program of Dantzig, Fulkerson and Johnson \cite{dfj}. Each undirected edge $\{i,j\}$ has a binary variable $x_{ij}$, and the model is
+\begin{equation}
+\min \sum_{i<j} d(i,j)\, x_{ij}
+\quad \text{s.t.} \quad
+\sum_{j \neq i} x_{ij} = 2 \;\; \forall i,
+\qquad
+\sum_{i,j \in S} x_{ij} \le |S| - 1 \;\; \text{for every subset } S.
+\end{equation}
+The subset constraints forbid separate smaller loops. Since there are too many to list, they were added only when the solver returned a solution that split into several loops, and the model was solved again until it returned one tour. The solver was HiGHS \cite{highs} through SciPy. Every GA result is reported as a gap to the optimal length $\Lstar$:
+\begin{equation}
+\text{gap} = \frac{L_{\text{GA}} - \Lstar}{\Lstar}.
+\end{equation}
+
+\section{Experiments}
+
+All runs used the same five random seeds, so each setting has five independent final lengths. The final length of a run is the length of the best tour it found. Results are reported as the mean $\pm$ standard deviation over the five seeds. For the statistical tests, five values per group are too few to check normality, so the Kruskal-Wallis rank test \cite{kw} was used, with the effect size $\eta^2_H = (H - k + 1)/(n - k)$ for $k$ groups and $n$ runs \cite{tomczak}. Statistical significance was set at $\alpha = 0.05$ for all tests.
+
+\subsection{Operator Comparison}
+
+If the operators determine the quality of the tour, the final length should differ more between combinations than between seeds. Every combination of three selection methods, two crossovers, two mutations and two replacements (24 combinations, 120 runs) was run with the base parameters $N = 100$, $G = 300$, $p_c = 0.8$ and $p_m = 0.05$. A Kruskal-Wallis test compared the final lengths across all 24 combinations. A second test compared only the three combinations with the lowest mean, to check whether the top of the ranking is an order or a tie.
+
+\subsection{Parameter Study}
+
+To find which parameters change tour quality and at what cost in time, the combination with the lowest mean was run again while one parameter at a time was changed and the others stayed at their base values: $N \in \{50, 100, 200\}$, $G \in \{100, 300, 600\}$, $p_c \in \{0.6, 0.8, 1.0\}$ and $p_m \in \{0.01, 0.05, 0.3, 0.8\}$. For each run, three quantities were recorded: the final length; the run time on one machine; and the convergence generation, defined as the first generation at which the run reached 95\% of its total improvement. For each parameter, a Kruskal-Wallis test compared the final lengths across its values.
+
+\section{Results}
+
+\subsection{Operator Comparison}
+
+Table~\ref{tab:combos} reports, for each of the 24 combinations, the best and the mean final length over five seeds. As can be seen, the five combinations with the lowest mean all use OX and inversion, with means between 252.52 and 257.73. The worst combination, roulette wheel with OX, inversion and generational replacement, averaged 382.91, although it uses the same crossover and mutation as the best one. The operators changed the final length strongly (H(23) = 103.08, $p = 4.1 \times 10^{-12}$, $\eta^2_H = 0.83$). The three best combinations, in contrast, did not differ (H(2) = 0.02, $p = 0.99$, $\eta^2_H \approx 0$).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Final tour length of all 24 operator combinations, sorted by mean ($N = 100$, $G = 300$, $p_c = 0.8$, $p_m = 0.05$). Best and mean $\pm$ standard deviation are taken over five seeds; the gap of the mean is relative to the optimal length of 236.58.}
+\label{tab:combos}
+\begin{tabular}{rllllrrr}
+\toprule
+\# & Selection & Crossover & Mutation & Replacement & Best & Mean $\pm$ SD & Gap (\%) \\
+\midrule
+1 & Roulette wheel & OX & Inversion & Steady-state & 237.42 & 252.52 $\pm$ 9.59 & 6.7 \\
+2 & Tournament & OX & Inversion & Steady-state & 245.85 & 252.78 $\pm$ 5.10 & 6.8 \\
+3 & Rank-based & OX & Inversion & Generational & 240.65 & 253.51 $\pm$ 12.52 & 7.2 \\
+4 & Rank-based & OX & Inversion & Steady-state & 248.83 & 257.16 $\pm$ 6.27 & 8.7 \\
+5 & Tournament & OX & Inversion & Generational & 247.63 & 257.73 $\pm$ 12.04 & 8.9 \\
+6 & Roulette wheel & OX & Insert & Steady-state & 257.66 & 266.07 $\pm$ 7.49 & 12.5 \\
+7 & Rank-based & OX & Insert & Steady-state & 263.18 & 278.45 $\pm$ 11.71 & 17.7 \\
+8 & Tournament & OX & Insert & Steady-state & 268.00 & 280.02 $\pm$ 11.17 & 18.4 \\
+9 & Rank-based & OX & Insert & Generational & 255.71 & 283.54 $\pm$ 26.27 & 19.9 \\
+10 & Tournament & CX & Inversion & Steady-state & 277.43 & 286.89 $\pm$ 6.16 & 21.3 \\
+11 & Tournament & OX & Insert & Generational & 268.04 & 292.30 $\pm$ 20.48 & 23.6 \\
+12 & Rank-based & CX & Inversion & Steady-state & 273.63 & 293.26 $\pm$ 14.78 & 24.0 \\
+13 & Tournament & CX & Inversion & Generational & 271.91 & 294.49 $\pm$ 16.02 & 24.5 \\
+14 & Roulette wheel & CX & Inversion & Steady-state & 299.48 & 318.47 $\pm$ 13.64 & 34.6 \\
+15 & Rank-based & CX & Insert & Steady-state & 276.95 & 319.68 $\pm$ 24.87 & 35.1 \\
+16 & Rank-based & CX & Insert & Generational & 289.98 & 320.56 $\pm$ 26.42 & 35.5 \\
+17 & Tournament & CX & Insert & Steady-state & 301.83 & 323.11 $\pm$ 14.18 & 36.6 \\
+18 & Roulette wheel & CX & Insert & Steady-state & 315.01 & 324.96 $\pm$ 9.98 & 37.4 \\
+19 & Tournament & CX & Insert & Generational & 292.79 & 335.42 $\pm$ 30.84 & 41.8 \\
+20 & Rank-based & CX & Inversion & Generational & 314.76 & 342.42 $\pm$ 26.28 & 44.7 \\
+21 & Roulette wheel & CX & Inversion & Generational & 336.79 & 351.81 $\pm$ 13.86 & 48.7 \\
+22 & Roulette wheel & OX & Insert & Generational & 331.78 & 353.87 $\pm$ 16.88 & 49.6 \\
+23 & Roulette wheel & CX & Insert & Generational & 330.82 & 382.62 $\pm$ 30.63 & 61.7 \\
+24 & Roulette wheel & OX & Inversion & Generational & 350.78 & 382.91 $\pm$ 20.84 & 61.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Comparing combinations that differ in one operator only shows which choices drive this order. OX gave a lower mean than CX in 11 of the 12 matched pairs, inversion gave a lower mean than insert in 10 of 12, and steady-state gave a lower mean than generational replacement in 11 of 12. Averaged over all runs that share an operator (60 runs each), the mean final length was 284.24 for OX and 324.47 for CX, 295.33 for inversion and 313.38 for insert, and 287.78 for steady-state and 320.93 for generational replacement. Selection mattered mostly through its interaction with replacement. With roulette wheel selection, the mean was 367.80 under generational replacement and 290.50 under steady-state replacement; with tournament selection, the two were 294.99 and 285.70.
+
+The spread across seeds also depended on replacement. The standard deviation over seeds averaged 11.24 for the 12 steady-state combinations and 21.09 for the 12 generational ones. The most consistent combination was tournament with OX, inversion and steady-state (5.10), and the least consistent was tournament with CX, insert and generational replacement (30.84).
+
+Fig.~\ref{fig:conv} shows the best-so-far length per generation for the four best combinations and the worst one. The four best curves fall from about 700 to near 300 within the first 100 generations and then flatten, and by generation 300 their bands overlap almost completely. Tournament with OX, inversion and steady-state fell fastest in the first 100 generations. The worst combination fell slowly throughout and was still above 380 at generation 300. Overall, this suggests that keeping edges (OX, inversion) and keeping selection pressure (steady-state replacement, or tournament selection) determine the result, while the choice among the top combinations is within seed noise.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{convergence_top.png}
+\caption{Best-so-far tour length per generation for the four combinations with the lowest mean and the worst combination (dashed), with $N = 100$, $G = 300$, $p_c = 0.8$ and $p_m = 0.05$. Left: full run, logarithmic length axis. Right: generations 200 to 300. Lines show the mean and bands the minimum to maximum over five seeds; the dotted line marks the best tour found in all runs (237.42).}
+\label{fig:conv}
+\end{figure}
+
+\subsection{Parameter Study}
+
+The parameter study used roulette wheel selection with OX, inversion and steady-state replacement, the combination with the lowest mean. Table~\ref{tab:params} reports the final length, gap, convergence generation and run time for each tested value, and Figs.~\ref{fig:bars} and~\ref{fig:paramconv} show the same runs.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Effect of each parameter for roulette wheel selection with OX, inversion and steady-state replacement. One parameter was changed at a time from the base values $N = 100$, $G = 300$, $p_c = 0.8$ and $p_m = 0.05$. Values are means over five seeds ($\pm$ standard deviation); the gap is relative to 236.58. The base setting appears in every block as a separate run; its lengths are identical, while its run time varies by measurement noise. Run times were measured on one machine and are comparable only within this table.}
+\label{tab:params}
+\begin{tabular}{llrrrr}
+\toprule
+Parameter & Value & Final length & Gap (\%) & Convergence generation & Time (s) \\
+\midrule
+Population size $N$ & 50  & 260.77 $\pm$ 3.64  & 10.2 & 134.8 $\pm$ 9.9  & 0.36 \\
+                    & 100 & 252.52 $\pm$ 9.59  & 6.7  & 125.8 $\pm$ 15.7 & 0.68 \\
+                    & 200 & 241.40 $\pm$ 6.68  & 2.0  & 115.2 $\pm$ 23.6 & 1.28 \\
+\midrule
+Generations $G$     & 100 & 288.02 $\pm$ 18.79 & 21.7 & 78.0 $\pm$ 4.9   & 0.24 \\
+                    & 300 & 252.52 $\pm$ 9.59  & 6.7  & 125.8 $\pm$ 15.7 & 0.69 \\
+                    & 600 & 245.69 $\pm$ 8.15  & 3.9  & 168.8 $\pm$ 66.6 & 1.30 \\
+\midrule
+Crossover rate $p_c$ & 0.6 & 255.68 $\pm$ 8.70 & 8.1  & 136.4 $\pm$ 38.6 & 0.64 \\
+                     & 0.8 & 252.52 $\pm$ 9.59 & 6.7  & 125.8 $\pm$ 15.7 & 0.65 \\
+                     & 1.0 & 246.93 $\pm$ 6.60 & 4.4  & 127.6 $\pm$ 15.9 & 0.71 \\
+\midrule
+Mutation rate $p_m$ & 0.01 & 273.79 $\pm$ 6.71  & 15.7 & 130.8 $\pm$ 61.6 & 0.65 \\
+                    & 0.05 & 252.52 $\pm$ 9.59  & 6.7  & 125.8 $\pm$ 15.7 & 0.73 \\
+                    & 0.3  & 243.54 $\pm$ 10.31 & 2.9  & 133.4 $\pm$ 12.1 & 0.75 \\
+                    & 0.8  & 248.77 $\pm$ 8.81  & 5.2  & 190.6 $\pm$ 15.6 & 0.78 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{parameter_bars.png}
+\caption{Final tour length (top row) and run time (bottom row) for each tested value of population size $N$, generations $G$, crossover rate $p_c$ and mutation rate $p_m$, for roulette wheel selection with OX, inversion and steady-state replacement. Bars show the mean over five seeds; whiskers show the standard deviation. Run times were measured on one machine.}
+\label{fig:bars}
+\end{figure}
+
+Population size, generations and mutation rate changed the final length (N: H(2) = 7.62, $p = 0.022$, $\eta^2_H = 0.47$; G: H(2) = 10.58, $p = 0.005$, $\eta^2_H = 0.71$; $p_m$: H(3) = 11.60, $p = 0.009$, $\eta^2_H = 0.54$), whereas the crossover rate did not (H(2) = 3.12, $p = 0.21$, $\eta^2_H = 0.09$).
+
+Increasing the population from 50 to 200 lowered the mean from 260.77 to 241.40, and run time grew in proportion to $N$. Increasing the generations from 100 to 300 lowered the mean by 35.50, but from 300 to 600 by only 6.83, which is less than one standard deviation. In Fig.~\ref{fig:paramconv}, the curve for $G = 600$ is almost flat after generation 300. The two settings that double the base cost can be compared at equal run time: $N = 200$ with $G = 300$ reached 241.40 $\pm$ 6.68 in 1.28~s, and $N = 100$ with $G = 600$ reached 245.69 $\pm$ 8.15 in 1.30~s. The larger population was lower by 4.29, a difference within one standard deviation that was not tested on its own.
+
+The mutation rate showed the clearest optimum. At $p_m = 0.01$, the mean was 273.79, the worst of the four values; at $p_m = 0.3$, it was 243.54, the best; at $p_m = 0.8$, it rose again to 248.77, and the convergence generation increased from about 130 to 190.6. Overall, this suggests that population size and mutation rate control the result through the diversity of the population, while the number of generations stops paying off after about 300 and the crossover rate has no detectable effect in this range.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{parameter_convergence.png}
+\caption{Best-so-far tour length per generation when one parameter is changed at a time, for roulette wheel selection with OX, inversion and steady-state replacement. Rows: population size $N$, generations $G$, crossover rate $p_c$ and mutation rate $p_m$. Left: full run (logarithmic length axis); right: last 100 generations. Lines show the mean and bands the minimum to maximum over five seeds. In the $G$ row, shorter runs are extended by a dashed line at their final value. The dotted line marks 237.42.}
+\label{fig:paramconv}
+\end{figure}
+
+\subsection{Gap to the Optimum}
+
+The integer program returned an optimal length of $\Lstar = 236.58$ after three solver rounds. The best tour found by the GA in any run, with roulette wheel, OX, inversion and steady-state replacement, had length 237.42, a gap of 0.36\%. Over five seeds, however, the mean of the same combination was 6.7\% above the optimum at the base settings, 2.0\% with $N = 200$ and 2.9\% with $p_m = 0.3$ (Table~\ref{tab:params}). The worst combination averaged 61.9\% above it.
+
+Fig.~\ref{fig:tour} shows the best tour found and, for contrast, the longest final tour of the worst combination. A function that tests every pair of tour edges for a proper intersection found no crossing in the best tour and 15 in the other. A tour with a crossing cannot be optimal: if edges $AB$ and $CD$ cross at a point $P$, replacing them with $AC$ and $BD$ shortens the tour, since by the triangle inequality
+\begin{equation}
+|AC| + |BD| \le \bigl(|AP| + |PC|\bigr) + \bigl(|BP| + |PD|\bigr) = |AB| + |CD|,
+\end{equation}
+with equality only if the four points lie on one line. This exchange is the 2-opt move \cite{croes}, and it equals reversing the segment between $B$ and $C$, which is what inversion mutation does. The converse does not hold: a tour without crossings can still be longer than the optimum, as the 0.36\% gap of the best tour shows. Overall, this suggests that the GA can reach a near-optimal tour, but not reliably within 300 generations and five seeds.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth,trim=190 10 125 10,clip]{best_tour.png}
+\caption{Left: best tour found in all runs (roulette wheel, OX, inversion, steady-state; length 237.42, no crossing edges). Right: longest final tour of the worst combination (roulette wheel, OX, inversion, generational; length 403.18, 15 crossing edges). Points are the 35 cities in planar coordinates, labeled by city number.}
+\label{fig:tour}
+\end{figure}
+
+\section{Discussion}
+
+The length of a tour is the sum of its edges, so an operator helps when it passes good edges from parent to child. OX copies a slice of one parent with all its internal edges and fills the rest in the other parent's order, so most edges of the children already existed in a parent. CX keeps positions, and the position of a city in the list says nothing about its neighbors; its children, therefore, contain many new and random edges. The same reasoning ranks the mutations: inversion changes two edges and insert three, and inversion can also remove a crossing, which, as shown above, always shortens the tour. This explains why OX and inversion together formed every one of the five best combinations.
+
+Replacement mattered as much as crossover, mostly because of how it interacts with selection. With fitness $1/(1+L)$, tours of similar length get almost the same probability under the roulette wheel, so its selection pressure is weak. Under generational replacement, almost the whole population is replaced each generation, and no other step favors good tours; roulette wheel with generational replacement was, therefore, the weakest pairing (mean 367.80). Steady-state replacement keeps the best 80\% of the population and only admits the best children, which acts as a strong selection of its own. With it, the roulette wheel reached 290.50 and produced the best single combination. Tournament selection, whose pressure does not depend on how close the fitness values are, changed much less between the two replacements (294.99 and 285.70). The same mechanism explains the consistency: steady-state replacement never loses its best tours, so each run improves steadily and the seeds end close together, whereas generational replacement makes the result depend more on the children of each generation.
+
+The parameter study points to diversity as the limiting factor. A larger population starts with more varied tours and converges later, and at the same run time it reached a slightly lower length than more generations did. After about 300 generations, the population has become so uniform that crossover produces almost nothing new, which is why doubling $G$ to 600 helped little. A very low mutation rate removes the only other source of new edges, and the population settles on a mediocre tour; a very high rate keeps diversity but breaks part of what selection and crossover have built, so convergence slows down. Since the mutations change only two or three edges, even $p_m = 0.8$ did not destroy the tours, and the best value lay between the extremes.
+
+For practical use, these results suggest choosing OX and inversion, a replacement or selection method with strong pressure, a moderate mutation rate, and spending extra time on a larger population rather than on more generations. The exact reference shows how much is left: the GA found a tour within 0.36\% of the optimum once, but its typical run ended 2\% to 7\% above it.
+
+\section{Limitations and Future Work}
+
+This study has four main limitations. First, all runs used a single 35-city instance; as such, the ranking of operators may differ for larger instances or other city layouts. Second, each setting was run with five seeds only, which is enough to separate large differences but too few to order combinations whose means lie within a few units, such as the three best ones. Third, the parameter study changed one parameter at a time around one combination, leaving open whether the parameters interact (for example, whether a larger population needs a different mutation rate) and whether the tied combinations would respond in the same way. Fourth, the coordinates were treated as planar points rather than geographic positions, so the tours are optimal only for the planar version of the problem.
+
+Future work should, therefore, repeat the comparison on several TSPLIB instances of 50 to 200 cities with at least 20 seeds, and vary population size and mutation rate together. Since inversion already performs random 2-opt moves, adding a deterministic 2-opt local search to each child (a memetic GA) would likely close most of the remaining gap; the exact solver used here would allow that gap to be measured on instances small enough to solve.
+
+\section{Reproducibility}
+
+All code is in one Jupyter notebook. It uses Python 3 with NumPy, pandas, SciPy (Kruskal-Wallis test and the HiGHS solver) and Matplotlib. The seeds were 91701, 1, 782, 81 and 9425, and every reported length is reproduced exactly when the notebook is run again. The complete notebook, including the integer program, runs in about two minutes on a standard machine. Run times in Table~\ref{tab:params} depend on the machine; only their ratios carry over.
+
+\section*{AI Use}
+
+The algorithm design, the choice of operators and the experiment design are the author's. AI assistants (ChatGPT, model GPT 6.1, and Claude, model Opus 5.5) helped write and debug parts of the GA code and the plotting code, wrote the crossing analysis of the tour map, and pointed out errors in the author's analysis, which the author checked and corrected. For this version, Claude translated and restructured the author's original Persian report into this English report, and wrote the code for the exact optimum and the statistical tests. The author reviewed all code and text and takes responsibility for the content.
+
+\begin{thebibliography}{9}\small
+\bibitem{reinelt} G.~Reinelt, ``TSPLIB: A traveling salesman problem library,'' \emph{ORSA Journal on Computing}, vol.~3, no.~4, pp.~376--384, 1991.
+\bibitem{davis} L.~Davis, ``Applying adaptive algorithms to epistatic domains,'' in \emph{Proc. 9th Int. Joint Conf. on Artificial Intelligence}, 1985, pp.~162--164.
+\bibitem{oliver} I.~M. Oliver, D.~J. Smith, and J.~R.~C. Holland, ``A study of permutation crossover operators on the traveling salesman problem,'' in \emph{Proc. 2nd Int. Conf. on Genetic Algorithms}, 1987, pp.~224--230.
+\bibitem{dfj} G.~Dantzig, R.~Fulkerson, and S.~Johnson, ``Solution of a large-scale traveling-salesman problem,'' \emph{Journal of the Operations Research Society of America}, vol.~2, no.~4, pp.~393--410, 1954.
+\bibitem{highs} Q.~Huangfu and J.~A.~J. Hall, ``Parallelizing the dual revised simplex method,'' \emph{Mathematical Programming Computation}, vol.~10, pp.~119--142, 2018.
+\bibitem{kw} W.~H. Kruskal and W.~A. Wallis, ``Use of ranks in one-criterion variance analysis,'' \emph{Journal of the American Statistical Association}, vol.~47, no.~260, pp.~583--621, 1952.
+\bibitem{tomczak} M.~Tomczak and E.~Tomczak, ``The need to report effect size estimates revisited,'' \emph{Trends in Sport Sciences}, vol.~1, no.~21, pp.~19--25, 2014.
+\bibitem{croes} G.~A. Croes, ``A method for solving traveling-salesman problems,'' \emph{Operations Research}, vol.~6, no.~6, pp.~791--812, 1958.
+\end{thebibliography}
+
+\end{document}
